@@ -1,6 +1,7 @@
 # ActivitySim
 # See full license in LICENSE.txt.
 import git
+import fnmatch
 import logging
 import os
 import yaml
@@ -159,6 +160,70 @@ def rename_columns(table_settings, df):
 
     return df_rename
 
+
+def apply_dtypes(table_settings, df, global_settings=None):
+    """Apply grouped and column-specific dtype settings from outputs.yaml."""
+    global_settings = global_settings or {}
+
+    default_dtypes = {}
+    default_dtypes.update(global_settings.get("default_dtypes", {}) or {})
+    default_dtypes.update(table_settings.get("default_dtypes", {}) or {})
+
+    for configured_family, dtype in default_dtypes.items():
+        try:
+            columns = df.select_dtypes(include=[configured_family]).columns
+            df[columns] = df[columns].astype(dtype)
+        except TypeError:
+            logger.warning(
+                "Ignoring unrecognized dtype family '%s'", configured_family
+            )
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(
+                "Could not apply dtype '%s' to family '%s': %s"
+                % (dtype, configured_family, exc)
+            ) from exc
+
+    explicit_dtypes = {}
+    explicit_dtypes.update(global_settings.get("dtypes", {}) or {})
+    explicit_dtypes.update(table_settings.get("dtypes", {}) or {})
+
+    def convert_columns(columns, dtype):
+        try:
+            df[columns] = df[columns].astype(dtype)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                "Could not convert columns %s to dtype '%s': %s"
+                % (columns, dtype, exc)
+            ) from exc
+
+    wildcard_dtypes = [
+        (pattern, dtype) for pattern, dtype in explicit_dtypes.items()
+        if "*" in pattern or "?" in pattern
+    ]
+    exact_dtypes = [
+        (column, dtype) for column, dtype in explicit_dtypes.items()
+        if "*" not in column and "?" not in column
+    ]
+
+    for pattern, dtype in wildcard_dtypes:
+        columns = [
+            column for column in df.columns
+            if fnmatch.fnmatch(str(column), pattern)
+        ]
+        if columns:
+            convert_columns(columns, dtype)
+
+    for column, dtype in exact_dtypes:
+        if column in df.columns:
+            convert_columns([column], dtype)
+        else:
+            logger.warning(
+                "Ignoring dtype setting for missing column '%s'", column
+            )
+
+    return df
+
+
 def replace_missing_values(df):
     """
     The AV allocation and TNC routing Java programs downstream of ActivitySim expect missing values or empty cells to be represented as -9 for numeric columns, 
@@ -185,6 +250,7 @@ def replace_missing_values(df):
 
     return df
     
+
 def get_output_table_names(state, output_tables_settings, output_tables_settings_name):
     """ """
     action = output_tables_settings.action
@@ -211,6 +277,7 @@ def update_tables(state: workflow.State):
     if output_tables_settings is None:
         logger.info("No output_tables specified in settings file. Nothing to update.")
         return
+
     output_tables_list = get_output_table_names(
         state, output_tables_settings, output_tables_settings_name
     )
@@ -300,8 +367,15 @@ def update_tables(state: workflow.State):
             output_table = remove_columns(table_settings, output_table)
             output_table = reorder_columns(table_settings, output_table)
             output_table = rename_columns(table_settings, output_table)
+
             if table_name != "tours":
                 output_table = replace_missing_values(output_table)
+        else:
+            table_settings = {}
+
+        output_table = apply_dtypes(
+            table_settings, output_table, common_settings
+        )
         
         state.add_table(table_name, output_table)
 
