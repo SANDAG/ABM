@@ -8,6 +8,7 @@ A standard network editing and modeling workflow would therefore include somethi
 
 * Requesting the desired network(s) from SANDAG staff
 * Editing the network using GIS software
+* Using the [Capacity Calculator Tool](roadway-capacity.md) to calculate roadway capacities
 * Running ABM3 with edited network as input
 
 Note that this wiki does not go into details on [how to edit](https://pro.arcgis.com/en/pro-app/latest/help/editing/overview-of-desktop-editing.htm) features using GIS software and assumes the user has a foundational understanding on how to navigate GIS software. While SANDAG uses ESRI's [ArcGIS Pro](https://www.esri.com/en-us/arcgis/products/arcgis-pro/overview) software, it may be possible to use other GIS software for editing purposes.
