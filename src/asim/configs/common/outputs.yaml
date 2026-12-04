@@ -506,6 +506,35 @@ trips:
     microtransit_mix_egress_available_in: microtransit_egress_available_in
     nev_mix_egress_available_in: nev_egress_available_in
 
+  dtypes:
+    scenario_id: int32
+    model: string
+    trip_id: int32
+    tour_id: int32
+    person_id: int32
+    household_id: int32
+    tour_participants: int32
+    party: int32
+    trip_mode: string
+    arrival_mode: string
+    purpose: string
+    primary_purpose: string
+    inbound: boolean
+    depart: int32
+    trip_period: string
+    origin: int32
+    destination: int32
+    otaz: int32
+    dtaz: int32
+    trip_num: int32
+    trip_count: int32
+    "weight_*": float32
+    "time_*": float32
+    "distance_*": float32
+    "cost_*": float32
+    loader__updated_date: datetime64[ns]
+    loader__delta_hash_key: int32
+
 households:
   remove_columns:
     - taz
