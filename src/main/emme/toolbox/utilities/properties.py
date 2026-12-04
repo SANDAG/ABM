@@ -365,7 +365,7 @@ class PropertiesSetter(object):
         self.useLocalDrive = props.get("RunModel.useLocalDrive", True)
         self.skipMGRASkims = props.get("RunModel.skipMGRASkims", False)
         self.skip4Ds = props.get("RunModel.skip4Ds", False)
-        self.skipTCHC = props.get("RunModel.skipTCHC", False)
+        self.skipTCHC = props.get("RunModel.skipTCHC", True)
         self.skipBuildNetwork = props.get("RunModel.skipBuildNetwork", False)
         self.skipInitialization = props.get("RunModel.skipInitialization", False)
         self.deleteAllMatrices = props.get("RunModel.deleteAllMatrices", False)

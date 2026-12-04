@@ -1174,7 +1174,7 @@ class RunTCHC(_m.Tool()):
         self.link_id_file = ""
         self.managed_lane_capacity_rate = 1.0
         self.freeway_capacity_rate = 1.0
-        self.time_period_adjustments = False
+        self.time_period_adjustments = True
         self.recompute_all = False
         self.treat_zero_as_missing = False
         self.dry_run = False
@@ -1277,7 +1277,7 @@ class RunTCHC(_m.Tool()):
         self.freeway_capacity_rate = float(
             freeway_capacity_rate or props.get("tchc.freeway.capacity.rate", 1.0))
         self.time_period_adjustments = bool(
-            props.get("tchc.time.period.adjustments", False)
+            props.get("tchc.time.period.adjustments", True)
             if time_period_adjustments is None else time_period_adjustments)
 
         if not self.station_file:
