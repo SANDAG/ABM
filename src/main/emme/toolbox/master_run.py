@@ -308,9 +308,9 @@ class MasterRun(props_utils.PropertiesSetter, _m.Tool(), gen_utils.Snapshot):
         skipFinalHighwayAssignment = props["RunModel.skipFinalHighwayAssignment"]
         skipFinalHighwayAssignmentStochastic = props["RunModel.skipFinalHighwayAssignmentStochastic"]
         if skipFinalHighwayAssignmentStochastic == True:
-        	makeFinalHighwayAssignmentStochastic = False
+            makeFinalHighwayAssignmentStochastic = False
         else:
-        	makeFinalHighwayAssignmentStochastic = True
+            makeFinalHighwayAssignmentStochastic = True
         skipFinalTransitAssignment = props["RunModel.skipFinalTransitAssignment"]
         skipVisualizer = props["RunModel.skipVisualizer"]
         skipDataExport = props["RunModel.skipDataExport"]
@@ -447,6 +447,14 @@ class MasterRun(props_utils.PropertiesSetter, _m.Tool(), gen_utils.Snapshot):
                 if not skip4Ds:
                     run4Ds(path=self._path, int_radius=0.65, ref_path='visualizer_reference_path')
 
+                if not (skipBuildNetwork):
+                    source_gdb = _glob.glob(os.path.join(input_dir, "*.gdb"))
+                    if len(source_gdb) > 1:
+                        raise Exception("Multiple *.gdb files found in input directory")
+                    if len(source_gdb) < 1:
+                        raise Exception("No *.gdb file found in input directory")
+
+
                 mgraFile = 'mgra15_based_input' + str(scenarioYear) + '.csv'  # Should be read in from properties? -JJF
                 self.complete_work(scenarioYear, input_dir, output_dir, mgraFile, "maz_maz_walk.csv")
 
@@ -456,11 +464,6 @@ class MasterRun(props_utils.PropertiesSetter, _m.Tool(), gen_utils.Snapshot):
                 mode5tod.to_csv(_join(input_dir,'MODE5TOD.csv'))
 
                 if not skipBuildNetwork:
-                    source_gdb = _glob.glob(os.path.join(input_dir, "*.gdb"))
-                    if len(source_gdb) > 1:
-                        raise Exception("Multiple *.gdb files found in input directory")
-                    if len(source_gdb) < 1:
-                        raise Exception("No *.gdb file found in input directory")
                     base_scenario = import_network(
                         source=source_gdb[0],
                         scenario_id=scenario_id,
