@@ -90,8 +90,9 @@ nav:
     - EV Rebates: application/ev-rebates.md
     - Flexible Fleets: application/flexible-fleets.md
     - Micromobility: application/micromobility.md
-    - Network Coding: application/network-coding.md
-    - Recalculating Roadway Capacity: application/roadway-capacity.md
+    - Network Coding: 
+        - Overview: application/network-coding.md
+        - Capacity Calculator Tool: application/roadway-capacity.md
   - Calibration and Validation:
     - Overview: calib_valid/calib_overview.md
     - Calibration: calib_valid/calibration.md
