@@ -28,8 +28,6 @@ Using GIS software (e.g., ArcGIS Pro), edit roadway links in `input/EMMEOutputs.
 
 For the Capacity Calculator Tool to run successfully, each edited link must have complete required coding. In practice, this means valid and unique `HWYCOV0_ID`, class/speed/HOV/median coding, lane counts by period, and intersection control/turn-lane inputs. For two-way links (WAY = 0 or 2), both AB and BA direction inputs are required. If required fields or values are missing, the tool stops and reports details in the Modeller logbook.
 
-Roadway links need unique `HWYCOV0_ID` values and complete required input coding. Check functional class, speed, HOV and median coding, period lane counts, and intersection controls and turn lanes. Reverse-direction inputs are required for two-way links (`WAY` of 0 or 2). The tool reports missing required inputs in the Modeller logbook.
-
 The table below lists the `TNED_HwyNet` attributes required for the tool to run successfully. While editing, refer to the [ABM3 Wiki Networks](../networks.md) page for network attribute definitions.
 
 <table>
@@ -109,11 +107,7 @@ The table below lists the `TNED_HwyNet` attributes required for the tool to run 
 
 ## Running the Tool
 
-Once network edits are complete and saved, the tool may be ran. The tool can be ran two different ways: in stand-alone mode, or as part of an ABM3 model run.
-
-### Stand-Alone Mode
-
-To run in stand-alone mode:
+Once network edits are complete and saved, the tool may be ran:
 
 1. Open the ABM3 scenario
 2. Open Emme Modeller
@@ -178,17 +172,8 @@ The table below provides a description of the tool's input and settings.
   </tbody>
 </table>
 
-### As Part of an ABM3 Run
+When running TCHC, any blank optional input field in the tool interface falls back to these property values. The table below provides a description of the tool's input and settings available under `conf/sandag_abm.properties`.
 
-To run as part of an ABM3 model run:
-
-1. Open the ABM3 scenario
-2. Open Emme Modeller
-3. Once in Modeller, navigate to SANDAG toolbox > Master run
-4. Populate and adjust the tool's input and settings via `conf/sandag_abm.properties` property keys. May also leave all as default.
-5. Run Model
-
-The table below provides a description of the tool's input and settings available under `conf/sandag_abm.properties`. 
 
 <table>
   <thead>
@@ -225,73 +210,15 @@ The table below provides a description of the tool's input and settings availabl
   </tbody>
 </table>
 
-### Stand-Alone Tool vs Full Model Run
+## Recommended Workflow, Results, and Troubleshooting
 
-You can run TCHC either directly from the Emme toolbox or as part of a full model run. The same calculation engine is used in both cases, but the available controls are different. The table below summarizes which settings you can configure directly and which ones are fixed or property-driven in each mode.
+For network editing and QA/QC, the recommended approach is to run TCHC without writing to the geodatabase first, then run it in write mode after review.
 
-<table>
-  <thead>
-    <tr>
-      <th>Setting / behavior</th>
-      <th>Stand-alone Run TCHC toolbox</th>
-      <th>Full model run (master_run)</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Whether TCHC runs</td>
-      <td>You run it directly.</td>
-      <td>Controlled by <code>RunModel.skipTCHC</code> (<code>true</code> = skip).</td>
-    </tr>
-    <tr>
-      <td>Source gdb</td>
-      <td>Choose in UI, or leave blank for default single-<code>*.gdb</code> lookup.</td>
-      <td><code>master_run</code> requires exactly one <code>*.gdb</code> in <code>input/</code> and passes it in.</td>
-    </tr>
-    <tr>
-      <td>Station / GC / link-list files</td>
-      <td>Can be set in UI; blank uses properties fallback.</td>
-      <td>Not passed by <code>master_run</code>; TCHC reads from properties.</td>
-    </tr>
-    <tr>
-      <td>Managed/freeway capacity rates</td>
-      <td>Editable in UI per run.</td>
-      <td>Not passed by <code>master_run</code>; read from properties/defaults.</td>
-    </tr>
-    <tr>
-      <td>Apply extra time period adjustments</td>
-      <td>UI checkbox controls it.</td>
-      <td>Not passed by <code>master_run</code>; uses <code>tchc.time.period.adjustments</code> in properties (or fallback default).</td>
-    </tr>
-    <tr>
-      <td>Recompute every link</td>
-      <td>UI checkbox available.</td>
-      <td>Not exposed by <code>master_run</code>; remains default <code>false</code>.</td>
-    </tr>
-    <tr>
-      <td>Treat zeroes as missing</td>
-      <td>UI checkbox available.</td>
-      <td>Not exposed by <code>master_run</code>; remains default <code>false</code>.</td>
-    </tr>
-    <tr>
-      <td>Dry run (no write)</td>
-      <td>UI checkbox available.</td>
-      <td>Not exposed by <code>master_run</code>; remains default <code>false</code> (writes to gdb).</td>
-    </tr>
-  </tbody>
-</table>
-
-## Results, Recommended Workflow, and Troubleshooting
-
-For network editing and QA/QC, the recommended approach is to run TCHC in stand-alone mode first, then run it in write mode after review.
-
-1. Run **stand-alone** with **Do not write results to the geodatabase** checked.
+1. Run **TCHC** with **Do not write results to the geodatabase** checked.
 2. Review selected-link counts and messages in the **Run TCHC report** in the Modeller logbook.
 3. Review the preview CSV, `tchc_report_YYYY-MM-DD_HHMMSS.csv`, saved in the scenario root. Compare `original` and `computed` values by link ID.
 4. If results look correct, clear **Do not write results to the geodatabase** and rerun with the same inputs/options to write updates to the source gdb.
 5. When ready to run ABM3, run **Import network** to bring refreshed fields into Emme before assignment.
-
-When TCHC is run as part of a full model run, it can still refresh capacities, but fewer options are exposed directly in the run flow. For controlled testing and targeted edits, stand-alone mode is usually preferred.
 
 ### Output fields written by TCHC
 
