@@ -1,15 +1,15 @@
 # ActivitySim
 # See full license in LICENSE.txt.
-import git
+import fnmatch
 import logging
 import os
-import yaml
 
+import git
 import numpy as np
 import pandas as pd
-
-from activitysim.core import config, workflow
+import yaml
 from activitysim.abm.models.trip_matrices import WriteTripMatricesSettings
+from activitysim.core import workflow
 
 # from io import StringIO
 
@@ -84,18 +84,19 @@ def write_metadata(state, prefix):
     asim_commit_info = get_commit_info(asim_git_folder)
 
     # repo branch name and commit hash: abm3
-    abm_git_path = os.path.abspath(os.path.join(output_dir, '..', '..', 'git_info.yaml'))
+    abm_git_path = os.path.abspath(
+        os.path.join(output_dir, "..", "..", "git_info.yaml")
+    )
     if os.path.isfile(abm_git_path):
         with open(abm_git_path, "r") as stream:
             abm_git_info = yaml.safe_load(stream)
             abm_git_info["commit"] = abm_git_info["commit"][:7]
     else:
-        abm_git_info = {
-            "branch": "",
-            "commit": ""
-        }
+        abm_git_info = {"branch": "", "commit": ""}
 
-    trip_settings = WriteTripMatricesSettings.read_settings_file(state.filesystem, "write_trip_matrices.yaml")
+    trip_settings = WriteTripMatricesSettings.read_settings_file(
+        state.filesystem, "write_trip_matrices.yaml"
+    )
     constants = trip_settings.CONSTANTS
 
     model_metadata_dict = {
@@ -104,11 +105,12 @@ def write_metadata(state, prefix):
         "abm_branch_name": abm_git_info["branch"],
         "abm_commit_hash": abm_git_info["commit"],
         "constants": constants,
-        "prefix": prefix
+        "prefix": prefix,
     }
-    model_metadata_path = os.path.join(output_dir,'model_metadata.yaml')
-    with open(model_metadata_path, 'w') as file:
+    model_metadata_path = os.path.join(output_dir, "model_metadata.yaml")
+    with open(model_metadata_path, "w") as file:
         yaml.dump(model_metadata_dict, file, default_flow_style=False)
+
 
 def remove_columns(table_settings, df):
     # remove columns from a final table
@@ -122,6 +124,7 @@ def remove_columns(table_settings, df):
     # df_removed.name = df.name
 
     return df_removed
+
 
 def reorder_columns(table_settings, df):
     # reorder columns in a final table
@@ -138,15 +141,16 @@ def reorder_columns(table_settings, df):
     for col in existing_cols:
         if col not in reorder_cols:
             reorder_cols.append(col)
-    
+
     for col in reorder_cols:
         if col not in existing_cols:
             df[col] = np.nan
 
     df_reorder = df[reorder_cols]
     # df_reorder.name = df.name
-    
+
     return df_reorder
+
 
 def rename_columns(table_settings, df):
     # rename columns in a final table
@@ -159,14 +163,60 @@ def rename_columns(table_settings, df):
 
     return df_rename
 
+
+def apply_dtypes(table_settings, df):
+    """Apply grouped and column-specific dtype settings from outputs.yaml."""
+
+    # Table-level exact/wildcard mappings override global mappings.
+    explicit_dtypes = {}
+    explicit_dtypes.update(table_settings.get("dtypes", {}) or {})
+
+    def convert_columns(columns, dtype):
+        # Convert a set of matching columns and preserve conversion context in errors.
+        try:
+            df[columns] = df[columns].astype(dtype)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError(
+                f"Could not convert columns {columns} to dtype '{dtype}': {exc}"
+            ) from exc
+
+    # Wildcards such as weight_* or time_* can match multiple columns.
+    wildcard_dtypes = [
+        (pattern, dtype)
+        for pattern, dtype in explicit_dtypes.items()
+        if "*" in pattern or "?" in pattern
+    ]
+    # Exact mappings run afterward so they override wildcard mappings.
+    exact_dtypes = [
+        (column, dtype)
+        for column, dtype in explicit_dtypes.items()
+        if "*" not in column and "?" not in column
+    ]
+
+    for pattern, dtype in wildcard_dtypes:
+        columns = [
+            column for column in df.columns if fnmatch.fnmatch(str(column), pattern)
+        ]
+        if columns:
+            convert_columns(columns, dtype)
+
+    for column, dtype in exact_dtypes:
+        if column in df.columns:
+            convert_columns([column], dtype)
+        else:
+            logger.warning("Ignoring dtype setting for missing column '%s'", column)
+
+    return df
+
+
 def replace_missing_values(df):
     """
-    The AV allocation and TNC routing Java programs downstream of ActivitySim expect missing values or empty cells to be represented as -9 for numeric columns, 
+    The AV allocation and TNC routing Java programs downstream of ActivitySim expect missing values or empty cells to be represented as -9 for numeric columns,
     and 'null' for object columns. This function replaces missing values in a final table
 
     """
     # Define the replacements for each data type, currently only two types used by ActivitySim. Need to add more, like Categorical if necessary.
-    replacements = {np.number: -9, object: 'null', 'category': 'null'}
+    replacements = {np.number: -9, object: "null", "category": "null"}
 
     # Add null to list of categories for categorical columns
     for col in df.columns:
@@ -177,14 +227,17 @@ def replace_missing_values(df):
     for dtype, replacement in replacements.items():
         # Find columns of this data type with missing or empty values
         cols = df.select_dtypes(include=[dtype]).columns
-        cols_with_missing = [col for col in cols if df[col].isnull().any() or (df[col] == '').any()]
+        cols_with_missing = [
+            col for col in cols if df[col].isnull().any() or (df[col] == "").any()
+        ]
 
         # Replace missing values and empty strings in those columns
         df[cols_with_missing] = df[cols_with_missing].fillna(replacement)
         df[cols_with_missing] = df[cols_with_missing].replace("", replacement)
 
     return df
-    
+
+
 def get_output_table_names(state, output_tables_settings, output_tables_settings_name):
     """ """
     action = output_tables_settings.action
@@ -202,6 +255,7 @@ def get_output_table_names(state, output_tables_settings, output_tables_settings
         )
     return output_tables_list
 
+
 @workflow.step()
 def update_tables(state: workflow.State):
     # get list of model outputs to update
@@ -211,6 +265,7 @@ def update_tables(state: workflow.State):
     if output_tables_settings is None:
         logger.info("No output_tables specified in settings file. Nothing to update.")
         return
+
     output_tables_list = get_output_table_names(
         state, output_tables_settings, output_tables_settings_name
     )
@@ -229,80 +284,104 @@ def update_tables(state: workflow.State):
         if not isinstance(table_name, str):
             table_name = table_name["tablename"]
 
-        if not (table_name in common_settings
-                or table_name == "households"
-                or table_name == "vehicles"
-                or table_name == "persons"):
+        if not (
+            table_name in common_settings
+            or table_name == "households"
+            or table_name == "vehicles"
+            or table_name == "persons"
+        ):
             continue
-        
+
         output_table = state.get_table(table_name)
-        
+
         # set sample rate to float
         if table_name == "households" and state.settings.model_name == "resident":
             output_table["sample_rate"] = output_table["sample_rate"].astype(float)
 
         # split vehicle_type column
         if table_name == "vehicles" and state.settings.model_name == "resident":
-            output_table[["vehicle_category", "num_occupants", "fuel_type"]] = output_table[
-                "vehicle_type"
-            ].str.split(pat="_", expand=True)
+            output_table[["vehicle_category", "num_occupants", "fuel_type"]] = (
+                output_table["vehicle_type"].str.split(pat="_", expand=True)
+            )
             # output_table.drop(columns={'vehicle_type'}, inplace=True) ## TODO decide whether to drop column here or in bronze -> silver filter
-        
+
         # add missing columns from input persons file
         if table_name == "persons" and state.settings.model_name == "resident":
-            input_persons = pd.read_csv(os.path.join(input_dir,"persons.csv"),
-            usecols=[
-            "perid",
-            "miltary",
-            "grade",
-            "weeks",
-            "hours",
-            "rac1p",
-            "hisp"],
-            dtype={
-            "perid": "int32",
-            "miltary": "int8",
-            "grade": "int8",
-            "weeks": "int8",
-            "hours": "int8",
-            "rac1p": "int8",
-            "hisp": "int8"})
-            output_table = output_table.reset_index().merge(input_persons,how="inner",left_on="person_id",right_on="perid").set_index("person_id")
-        
+            input_persons = pd.read_csv(
+                os.path.join(input_dir, "persons.csv"),
+                usecols=[
+                    "perid",
+                    "miltary",
+                    "grade",
+                    "weeks",
+                    "hours",
+                    "rac1p",
+                    "hisp",
+                ],
+                dtype={
+                    "perid": "int32",
+                    "miltary": "int8",
+                    "grade": "int8",
+                    "weeks": "int8",
+                    "hours": "int8",
+                    "rac1p": "int8",
+                    "hisp": "int8",
+                },
+            )
+            output_table = (
+                output_table.reset_index()
+                .merge(
+                    input_persons, how="inner", left_on="person_id", right_on="perid"
+                )
+                .set_index("person_id")
+            )
+
         # add missing columns from input land use file
         if table_name == "land_use" and state.settings.model_name == "resident":
-            input_land_use = pd.read_csv(os.path.join(input_dir,"land_use.csv"),
-            usecols=[
-            "mgra",
-            "i1",
-            "i2",
-            "i3",
-            "i4",
-            "i5",
-            "i6",
-            "i7",
-            "i8",
-            "i9",
-            "hs",
-            "hs_sf",
-            "hs_mf",
-            "hs_mh",
-            "hh_sf",
-            "hh_mf",
-            "hh_mh",
-            "zip09",
-            "luz_id"])
+            input_land_use = pd.read_csv(
+                os.path.join(input_dir, "land_use.csv"),
+                usecols=[
+                    "mgra",
+                    "i1",
+                    "i2",
+                    "i3",
+                    "i4",
+                    "i5",
+                    "i6",
+                    "i7",
+                    "i8",
+                    "i9",
+                    "hs",
+                    "hs_sf",
+                    "hs_mf",
+                    "hs_mh",
+                    "hh_sf",
+                    "hh_mf",
+                    "hh_mh",
+                    "zip09",
+                    "luz_id",
+                ],
+            )
             index_name = output_table.index.name
-            output_table = output_table.reset_index().merge(input_land_use,how="left",left_on="mgra",right_on="mgra").set_index(index_name)
-        
+            output_table = (
+                output_table.reset_index()
+                .merge(input_land_use, how="left", left_on="mgra", right_on="mgra")
+                .set_index(index_name)
+            )
+
         if table_name in common_settings:
             table_settings = common_settings[table_name]
             output_table = remove_columns(table_settings, output_table)
             output_table = reorder_columns(table_settings, output_table)
             output_table = rename_columns(table_settings, output_table)
+
             if table_name != "tours":
                 output_table = replace_missing_values(output_table)
-        
+        else:
+            table_settings = {}
+
+        output_table = apply_dtypes(table_settings, output_table)
+
         state.add_table(table_name, output_table)
 
     prefix = output_tables_settings.prefix
