@@ -380,7 +380,7 @@ def update_tables(state: workflow.State):
         else:
             table_settings = {}
 
-        output_table = apply_dtypes(table_settings, output_table, common_settings)
+        output_table = apply_dtypes(table_settings, output_table)
 
         state.add_table(table_name, output_table)
 
