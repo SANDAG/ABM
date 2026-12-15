@@ -159,32 +159,6 @@ def rename_columns(table_settings, df):
 
     return df_rename
 
-def replace_missing_values(df):
-    """
-    The AV allocation and TNC routing Java programs downstream of ActivitySim expect missing values or empty cells to be represented as -9 for numeric columns, 
-    and 'null' for object columns. This function replaces missing values in a final table
-
-    """
-    # Define the replacements for each data type, currently only two types used by ActivitySim. Need to add more, like Categorical if necessary.
-    replacements = {np.number: -9, object: 'null', 'category': 'null'}
-
-    # Add null to list of categories for categorical columns
-    for col in df.columns:
-        if df[col].dtype == "category":
-            df[col] = df[col].cat.add_categories(["null"])
-
-    # Loop over the data types
-    for dtype, replacement in replacements.items():
-        # Find columns of this data type with missing or empty values
-        cols = df.select_dtypes(include=[dtype]).columns
-        cols_with_missing = [col for col in cols if df[col].isnull().any() or (df[col] == '').any()]
-
-        # Replace missing values and empty strings in those columns
-        df[cols_with_missing] = df[cols_with_missing].fillna(replacement)
-        df[cols_with_missing] = df[cols_with_missing].replace("", replacement)
-
-    return df
-    
 def get_output_table_names(state, output_tables_settings, output_tables_settings_name):
     """ """
     action = output_tables_settings.action
@@ -300,9 +274,12 @@ def update_tables(state: workflow.State):
             output_table = remove_columns(table_settings, output_table)
             output_table = reorder_columns(table_settings, output_table)
             output_table = rename_columns(table_settings, output_table)
-            if table_name != "tours":
-                output_table = replace_missing_values(output_table)
-        
+
+            # ActivitySim writes '' for some missing text values (e.g. telecommute_frequency,
+            # mandatory_tour_frequency); store them as missing so they load as NULL, as with csv
+            text_cols = output_table.select_dtypes(include=["object", "category"]).columns
+            output_table[text_cols] = output_table[text_cols].mask(output_table[text_cols] == "")
+
         state.add_table(table_name, output_table)
 
     prefix = output_tables_settings.prefix
