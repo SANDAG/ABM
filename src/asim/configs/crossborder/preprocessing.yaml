@@ -3,7 +3,6 @@ distance_param: -0.19
 walkSpeed: {mode-nonmotorized-walk-speed:}
 maz_input_fname: land_use.csv
 colonia_input_fname: crossBorder_supercolonia.csv
-tour_scheduling_probs_input_fname: crossBorder_tourEntryAndReturn.csv
 poe_wait_times_input_fname: crossBorder_pointOfEntryWaitTime.csv
 stop_frequency_input_fname: crossBorder_stopFrequency.csv
 trip_purpose_probs_input_fname: crossBorder_stopPurpose.csv
@@ -14,8 +13,6 @@ mazs_output_fname: mazs_xborder.csv
 households_output_fname: households_xborder.csv
 persons_output_fname: persons_xborder.csv
 tours_output_fname: tours_xborder.csv
-tour_scheduling_probs_output_fname: tour_scheduling_probs.csv
-tour_scheduling_alts_output_fname: tour_departure_and_duration_alternatives.csv
 stop_frequency_alts_output_fname: stop_frequency_alternatives.csv
 stop_frequency_coeffs_output_formattable_fname: stop_frequency_coefficients_{purpose}.csv
 stop_frequency_expressions_output_formattable_fname: stop_frequency_{purpose}.csv
