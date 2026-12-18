@@ -435,6 +435,13 @@ class TaxiTNCRouter:
                     df = pd.read_parquet(fpath, columns=columns)
             else:
                 df = pd.read_parquet(fpath)
+            # ActivitySim writes parquet with the table index (e.g. trip_id, zone_id)
+            # stored as the pandas index; make it a column to match the csv layout.
+            # If the index is also a regular column, keep the column and drop the index.
+            if df.index.name in df.columns:
+                df = df.reset_index(drop=True)
+            elif df.index.name is not None:
+                df = df.reset_index()
         else:  # csv
             if read_cols:
                 try:
