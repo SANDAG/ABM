@@ -20,6 +20,7 @@ set OPENBLAS_NUM_THREADS=1
 set NUMBA_NUM_THREADS=1
 set VECLIB_MAXIMUM_THREADS=1
 set NUMEXPR_NUM_THREADS=1
+set BLOSC_NTHREADS=1
 
 :: Create Directory to Store ActivitySim Outputs
 CD Output
