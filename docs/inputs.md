@@ -68,10 +68,6 @@ The table below contains brief descriptions of the input files required to execu
         <td>Crossborder Model distance from Colonias to border crossing locations</td>
     </tr>
     <tr>
-        <td><a href=#crossborder-model-tour-entry-and-return-distribution>crossBorder_tourEntryAndReturn.csv</a></td>
-        <td>Crossborder Model tour entry and return time-of-day distribution</td>
-    </tr>
-    <tr>
         <td>crossBorder_tourPurpose_control.csv</td>
         <td>Crossborder Model tour purpose reassignment probability lookup table</td>
     </tr>
@@ -1199,52 +1195,6 @@ The table below contains brief descriptions of the input files required to execu
 </table>
 
 ## Crossborder
-
-### Crossborder Model Tour Entry and Return Distribution
-`crossBorder_tourEntryAndReturn.csv`
-
-<table>
-    <tr>
-        <th>Column Name</th>
-        <th>Description</th>
-    </tr>
-    <tr>
-        <td>Purpose</td>
-        <td>
-            Tour Purpose:<br>
-            0 = Work<br>
-            1 = School<br>
-            2 = Cargo<br>
-            3 = Shop<br>
-            4 = Visit<br>
-            5 = Other
-        </td>
-    </tr>
-    <tr>
-        <td>EntryPeriod</td>
-        <td>
-            Entry Period:<br>
-            1 = Before 5:00AM<br>
-            2 = 5:00AM-5:30AM<br>
-            3 through 39 is every half hour time slots<br>
-            40 = After 12:00AM
-        </td>
-    </tr>
-    <tr>
-        <td>Return Period</td>
-        <td>
-            Return Period:<br>
-            1 = Before 5:00AM<br>
-            2 = 5:00AM-5:30AM<br>
-            3 through 39 is every half hour time slots<br>
-            40 = After 12:00AM
-        </td>
-    </tr>
-    <tr>
-        <td>Percent</td>
-        <td>Distribution of tours in entry and return period time slots</td>
-    </tr>
-</table>
 
 ### Crossborder Model Supercolonia
 `crossBorder_supercolonia.csv`
