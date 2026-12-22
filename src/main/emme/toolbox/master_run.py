@@ -308,9 +308,9 @@ class MasterRun(props_utils.PropertiesSetter, _m.Tool(), gen_utils.Snapshot):
         skipFinalHighwayAssignment = props["RunModel.skipFinalHighwayAssignment"]
         skipFinalHighwayAssignmentStochastic = props["RunModel.skipFinalHighwayAssignmentStochastic"]
         if skipFinalHighwayAssignmentStochastic == True:
-        	makeFinalHighwayAssignmentStochastic = False
+            makeFinalHighwayAssignmentStochastic = False
         else:
-        	makeFinalHighwayAssignmentStochastic = True
+            makeFinalHighwayAssignmentStochastic = True
         skipFinalTransitAssignment = props["RunModel.skipFinalTransitAssignment"]
         skipVisualizer = props["RunModel.skipVisualizer"]
         skipDataExport = props["RunModel.skipDataExport"]
@@ -461,6 +461,7 @@ class MasterRun(props_utils.PropertiesSetter, _m.Tool(), gen_utils.Snapshot):
                         raise Exception("Multiple *.gdb files found in input directory")
                     if len(source_gdb) < 1:
                         raise Exception("No *.gdb file found in input directory")
+
                     base_scenario = import_network(
                         source=source_gdb[0],
                         scenario_id=scenario_id,
