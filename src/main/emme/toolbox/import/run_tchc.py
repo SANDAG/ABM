@@ -16,6 +16,8 @@
 # links of the TNED highway network and writes the results back into the input
 # geodatabase. Runs after run4Ds and before import_network, so that
 # import_network reads refreshed capacities.
+# Writes output fields in place by HWYCOV0_ID so existing non-output schema and
+# field types are preserved.
 #
 # The capacity calculation engine, a Python port of the FORTRAN TCHC procedure,
 # is included below ahead of the geodatabase driver.
@@ -735,6 +737,10 @@ OUTPUT_FIELDS_BY_DIRECTION = tuple(
     [name for _a, _p, direction, name in OUTPUT_FIELDS if direction == index]
     for index in range(len(DIRECTION_PREFIXES))
 )
+WRITABLE_OUTPUT_FIELDS = list(dict.fromkeys(
+    [name for _a, _p, _d, name in OUTPUT_FIELDS]
+    + [name for _a, _d, name in DIRECTIONAL_OUTPUT_FIELDS]
+))
 
 
 # ------------------------------------------------------------------
@@ -856,6 +862,114 @@ def read_links(source):
     for column in ("AN", "BN", "FC", "WAY", "HWYCOV0_ID"):
         links[column] = pd.to_numeric(links[column], errors="coerce").fillna(0).astype("int64")
     return links
+
+
+def _python_scalar(value):
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except TypeError:
+        pass
+    return value.item() if hasattr(value, "item") else value
+
+
+def _build_output_updates(computed_links, selected):
+    required = ["HWYCOV0_ID"] + WRITABLE_OUTPUT_FIELDS
+    missing = [name for name in required if name not in computed_links.columns]
+    if missing:
+        raise Exception("Computed results are missing writable output fields: %s" % ", ".join(missing))
+    updates = computed_links.loc[selected, required].copy()
+    if updates.empty:
+        return {}
+    updates["HWYCOV0_ID"] = pd.to_numeric(updates["HWYCOV0_ID"], errors="coerce")
+    if updates["HWYCOV0_ID"].isna().any():
+        bad_ids = updates.loc[updates["HWYCOV0_ID"].isna(), "HWYCOV0_ID"].tolist()[:10]
+        raise Exception("Computed results contain non-numeric HWYCOV0_ID values: %s" % bad_ids)
+    if updates["HWYCOV0_ID"].duplicated().any():
+        duplicates = sorted(set(int(value) for value in updates.loc[updates["HWYCOV0_ID"].duplicated(), "HWYCOV0_ID"]))
+        preview = ", ".join(map(str, duplicates[:10]))
+        suffix = "..." if len(duplicates) > 10 else ""
+        raise Exception("Computed results contain duplicate HWYCOV0_ID values: %s%s" % (preview, suffix))
+    updates["HWYCOV0_ID"] = updates["HWYCOV0_ID"].astype("int64")
+
+    by_link_id = {}
+    for row in updates.itertuples(index=False):
+        link_id = int(row[0])
+        values = {}
+        for field_index, field_name in enumerate(WRITABLE_OUTPUT_FIELDS, start=1):
+            values[field_name] = _python_scalar(row[field_index])
+        by_link_id[link_id] = values
+    return by_link_id
+
+
+def _write_links_with_ogr(source, updates, ogr):
+    dataset = ogr.Open(source, 1)
+    if dataset is None:
+        raise Exception("Unable to open %s for in-place updates" % source)
+    try:
+        layer = dataset.GetLayerByName(LINK_LAYER)
+        if layer is None:
+            raise Exception("%s is missing layer %s" % (source, LINK_LAYER))
+        layer_definition = layer.GetLayerDefn()
+        fields = ["HWYCOV0_ID"] + WRITABLE_OUTPUT_FIELDS
+        field_indexes = {}
+        missing = []
+        for field_name in fields:
+            field_index = layer_definition.GetFieldIndex(field_name)
+            if field_index < 0:
+                missing.append(field_name)
+            else:
+                field_indexes[field_name] = field_index
+        if missing:
+            raise Exception("%s in %s is missing writable output fields: %s" % (LINK_LAYER, source, ", ".join(missing)))
+
+        updated = set()
+        layer.ResetReading()
+        feature = layer.GetNextFeature()
+        while feature is not None:
+            link_id = _python_scalar(feature.GetField(field_indexes["HWYCOV0_ID"]))
+            try:
+                link_id = int(link_id) if link_id is not None else None
+            except (TypeError, ValueError):
+                link_id = None
+            values = updates.get(link_id)
+            if values is not None:
+                for field_name in WRITABLE_OUTPUT_FIELDS:
+                    value = values[field_name]
+                    field_index = field_indexes[field_name]
+                    if value is None:
+                        feature.UnsetField(field_index)
+                    else:
+                        feature.SetField(field_index, value)
+                if layer.SetFeature(feature) != 0:
+                    raise Exception("Failed to update %s=%s in %s" % ("HWYCOV0_ID", link_id, LINK_LAYER))
+                updated.add(link_id)
+            feature = layer.GetNextFeature()
+
+        missing_ids = sorted(set(updates.keys()) - updated)
+        if missing_ids:
+            preview = ", ".join(map(str, missing_ids[:10]))
+            suffix = "..." if len(missing_ids) > 10 else ""
+            raise Exception(
+                "%s in %s is missing %s selected HWYCOV0_ID value(s): %s%s"
+                % (LINK_LAYER, source, len(missing_ids), preview, suffix)
+            )
+        return len(updated)
+    finally:
+        dataset = None
+
+
+def write_links(source, computed_links, selected):
+    updates = _build_output_updates(computed_links, selected)
+    if not updates:
+        return 0, "none"
+    try:
+        from osgeo import ogr
+    except ImportError:
+        raise Exception("In-place updates require osgeo.ogr, but it is not available")
+    return _write_links_with_ogr(source, updates, ogr), "osgeo.ogr"
 
 
 def length_feet(links):
@@ -1204,6 +1318,8 @@ class RunTCHC(_m.Tool()):
             </ul>
             GC (green-to-cycle ratio) and PLC (per-lane capacity) are also written, per
             direction, wherever TCHC resolves them from its lookup tables.
+            Updates are applied in place by HWYCOV0_ID, preserving existing
+            non-output schema and field types.
             <br><br>
             Run this before Import network.
         </div>
@@ -1390,6 +1506,12 @@ class RunTCHC(_m.Tool()):
         self._log.append({
             "type": "text",
             "content": "Selected %s of %s links for recalculation" % (int(selected.sum()), len(links))})
+        if self.recompute_all:
+            edited_message = "All selected links were edited (recompute_all=True)"
+        else:
+            selected_ids = list(map(str, links.loc[selected, "HWYCOV0_ID"].tolist()))
+            edited_message = "Edited HWYCOV0_ID(s): %s" % (", ".join(selected_ids) if selected_ids else "(none)")
+        self._log.append({"type": "text", "content": edited_message})
 
         results = compute(links, selected, context, cross_tables)
         if not selected.any():
@@ -1416,14 +1538,15 @@ class RunTCHC(_m.Tool()):
                               "ABTL",
                               "ABRL",
                               "ABLL"
-] + list(dict.fromkeys(
-                [name for _, _, _, name in OUTPUT_FIELDS]
-                + [name for _, _, name in DIRECTIONAL_OUTPUT_FIELDS]
-            ))
+                            ] + WRITABLE_OUTPUT_FIELDS
             write_report(self.report_file, results.loc[selected, results.columns.isin(output_columns)], links)
             self._log.append({"type": "text", "content": "Wrote report to %s" % self.report_file})
             return 0
-        results.set_index("HWYCOV0_ID").to_file(self.source)
+        updated, backend = write_links(self.source, results, selected)
+        self._log.append({
+            "type": "text",
+            "content": "Updated %s recalculated links in %s in %s using %s in-place edits"
+            % (updated, LINK_LAYER, self.source, backend)})
         return 0 # FIXME get actual num changed records
 
     def extra_link_travel_times(self, links):
