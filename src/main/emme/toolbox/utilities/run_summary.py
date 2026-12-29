@@ -111,9 +111,6 @@ class RunTime(_m.Tool()):
             runtime_series.name = name
             runtime_df = runtime_series.to_frame()
 
-            # Create intial time
-            zero_time = pd.to_datetime('0:0:0', format='%H:%M:%S')
-
             # Calculate iteration 4 run time if it exists
             iter_str = 'Iteration 4___0'
             if iter_str in runtime_df.index:
@@ -121,9 +118,7 @@ class RunTime(_m.Tool()):
                 iter_4_df = runtime_df.iloc[iter_4_index+1:, :].copy()
                 iter_4_df = iter_4_df[['  -    -  ' not in i for i in iter_4_df.index]]
                 if not iter_4_df.empty:
-                    iter_4_df[name] = (pd.to_datetime(
-                                                iter_4_df[name], format='%H:%M:%S') -
-                                    zero_time)
+                    iter_4_df[name] = pd.to_timedelta(iter_4_df[name])
                     iter_4_time = iter_4_df[name].sum()
                     runtime_df.loc[iter_str, :] = self.format_runtime(iter_4_time)
 
@@ -134,8 +129,7 @@ class RunTime(_m.Tool()):
             no_substeps_df = runtime_df[~is_iter_row.values].copy()
             no_substeps_df = no_substeps_df[['  -  ' not in i for i in no_substeps_df.index]]
             total_df = pd.concat([iter_only_df, no_substeps_df], axis=0)
-            total_df[name] = (pd.to_datetime(total_df[name], format='%H:%M:%S') -
-                              zero_time)
+            total_df[name] = pd.to_timedelta(total_df[name])
             total_time = total_df[name].sum()
             run_str = 'Total Run Time'
             runtime_df.loc[run_str, :] = self.format_runtime(total_time)
