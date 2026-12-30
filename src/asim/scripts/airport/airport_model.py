@@ -363,7 +363,17 @@ if __name__ == '__main__':
             f.close()
         prefix = settings["output_tables"]["prefix"]
         
-        trips_file = os.path.join(output_dir, prefix + "trips.csv")
-        trips = pd.read_csv(trips_file)
+        file_type = settings["output_tables"].get("file_type", "csv")
+
+        trips_file = os.path.join(output_dir, prefix + "trips." + file_type)
+        if file_type == "parquet":
+            trips = pd.read_parquet(trips_file)
+        else:
+            trips = pd.read_csv(trips_file)
         del trips["trip_mode"]
-        trips.rename(columns = {"trip_mode_assign": "trip_mode"}).to_csv(trips_file, index = False)
+        trips = trips.rename(columns = {"trip_mode_assign": "trip_mode"})
+        if file_type == "parquet":
+            # ActivitySim writes parquet with trip_id stored as the index, so keep it
+            trips.to_parquet(trips_file)
+        else:
+            trips.to_csv(trips_file, index = False)

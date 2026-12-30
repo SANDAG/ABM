@@ -216,6 +216,7 @@ crossborder:
 
 airport:
   annualizationFactor: 365
+  destinationRestrictionTAZs: [1338, 1457, 4184]
   transitPathMultipliers:
     walk: 1.7
     drive: 1.5
@@ -362,17 +363,17 @@ airport:
         loc2:
           mgra: -999
           accessCost: 0.00
-          dailyCost: 14.00
-          inVehicleTime: 7.00
-          walkTime: 2.00
-          waitTime: 5.00
+          dailyCost: 0.00
+          inVehicleTime: -999
+          walkTime: -999
+          waitTime: -999
         loc3:
           mgra: -999
           accessCost: 0.00
-          dailyCost: 12.00
-          inVehicleTime: 10.00
-          walkTime: 2.00
-          waitTime: 5.00
+          dailyCost: 0.00
+          inVehicleTime: -999
+          walkTime: -999
+          waitTime: -999
         loc4:
           mgra: -999
           accessCost: 0.00
@@ -449,6 +450,7 @@ airport:
           waitTime: -999
 
 cvm:
+  portTAZs: [1154, 2497, 1294, 1338, 1457, 1476, 1485, 1520, 4435, 4582, 4853, 2050, 3742]
   vot:
     light: 67 # Dollars per hour
     medium: 68
@@ -469,6 +471,9 @@ cvm:
   betaEmployment:
     establishmentAttractor: 0.7051
     routeGeneration: 0.9583
+
+transponder:
+  destinations: [4027, 2563, 2258]
 
 votThreshold:
   low: 8.81

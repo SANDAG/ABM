@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import os
 import sys
 import pandas as pd
 import openmatrix as omx
@@ -8,11 +9,15 @@ output_dir = sys.argv[2]
 scenario_year_with_suffix = str(sys.argv[3])
 
 # File Path
-cvm_trip_path = f"{output_dir}\\final_cv_trips.csv"
-cvm_route_path = f"{output_dir}\\final_routes.csv"
+# CVM writes its outputs as csv or parquet, depending on output_tables: file_type
+# in the CVM settings.yaml; final_trips is written in the same format
+file_type = "parquet" if os.path.exists(os.path.join(output_dir, "final_cv_trips.parquet")) else "csv"
+cvm_trip_path = os.path.join(output_dir, "final_cv_trips." + file_type)
+cvm_route_path = os.path.join(output_dir, "final_routes." + file_type)
+cvm_final_trip_path = os.path.join(output_dir, "final_trips." + file_type)
 full_skim_path = f"{model_dir}\\Output\\skims\\traffic_skims_MD.omx"
 MGRA_TAZ_ref_path = f"{model_dir}\\input\\land_use.csv"
-auto_path = f"{model_dir}\\input\parametersByYears.csv"
+auto_path = f"{model_dir}\\input\\parametersByYears.csv"
 
 def read_omx(skimtype):
    
@@ -33,14 +38,27 @@ def read_omx(skimtype):
     
     return traffic_skims
 
+def read_cvm_output(path):
+    if file_type == "csv":
+        return pd.read_csv(path)
+    # ActivitySim writes parquet with the table ID (e.g. route_id) stored as the
+    # pandas index; make it a column to match the csv layout. If the index is
+    # also a regular column, keep the column and drop the index.
+    df = pd.read_parquet(path)
+    if df.index.name in df.columns:
+        df = df.reset_index(drop=True)
+    elif df.index.name is not None:
+        df = df.reset_index()
+    return df
+
 traffic_skims_Dist = read_omx('DIST')
 #traffic_skims_Time = read_omx('TIME')
 traffic_skims_TollCost = read_omx('TOLLCOST')
 
 
 # Read CSV Files
-trip = pd.read_csv(cvm_trip_path)
-route = pd.read_csv(cvm_route_path)
+trip = read_cvm_output(cvm_trip_path)
+route = read_cvm_output(cvm_route_path)
 ref = pd.read_csv(MGRA_TAZ_ref_path)
 df_auto_cost = pd.read_csv(auto_path)
 
@@ -91,8 +109,12 @@ def calculate_cost(row):
 df['costOperatingDrive'] = df.apply(calculate_cost, axis=1)
 
  
-df['vehicle_type'] = df['vehicle_type'].replace('passenger_car', 'DRIVEALONE')
+# parquet keeps vehicle_type as a category; make it plain text (as with csv) before replacing values
+df['vehicle_type'] = df['vehicle_type'].astype(object).replace('passenger_car', 'DRIVEALONE')
 
 ###
 
-df.to_csv(f'{output_dir}\\final_trips.csv',index=False)
+if file_type == "parquet":
+    df.to_parquet(cvm_final_trip_path, index=False)
+else:
+    df.to_csv(cvm_final_trip_path, index=False)

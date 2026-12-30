@@ -7,40 +7,53 @@ import socket
 import sys
 from io import BytesIO
 
+import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import yaml
 from azure.storage.blob import ContainerClient
 
 
 def connect_to_Azure(env):
     """
-    Check if Azure Storage SAS Token is properly configured in local machine's environment.
-        Return Azure ContainerClient and boolean indicating cloud connection was made successfully.
-        If it is not, pass argument back to write_to_datalake to only write outputs locally.
+    Check if Azure Storage SAS Tokens are properly configured in local machine's environment.
+        Return a list of Azure ContainerClients (one per configured token that connected
+        successfully) and a boolean indicating at least one cloud connection was made.
+        If none connect, pass argument back to write_to_datalake to only write outputs locally.
 
     Include stand-in path_override parameter for future config options
     """
-    try:
-        if env == "dev":
-            sas_url = os.environ["AZURE_STORAGE_SAS_TOKEN_DEV"]
-        else:
-            sas_url = os.environ["AZURE_STORAGE_SAS_TOKEN_PROD"]
-        container = ContainerClient.from_container_url(sas_url)
-        container.get_account_information()
-        print("datalake exporter connected to Azure container")
-        return True, container
-    except KeyError as e:
-        error_statement = (
-            f"{e}: datalake exporter could not find SAS_Token in environment\n"
-        )
-        print(error_statement, "\n", file=sys.stderr)
-        return False, None
-    except Exception as e:
-        error_statement = f"""
-            {e}: datalake exporter had issue connecting to Azure container using SAS_Token in environment,
-            token likely malconfigured"""
-        print(error_statement, "\n", file=sys.stderr)
-        return False, None
+    if env == "dev":
+        token_vars = [
+            "AZURE_STORAGE_SAS_TOKEN_DEV",
+            "AZURE_STORAGE_SAS_TOKEN_DS_DEV_SHARED",
+        ]
+    else:
+        token_vars = [
+            "AZURE_STORAGE_SAS_TOKEN_PROD",
+            "AZURE_STORAGE_SAS_TOKEN_DS_PROD_SHARED",
+        ]
+
+    containers = []
+    for token_var in token_vars:
+        try:
+            sas_url = os.environ[token_var]
+            container = ContainerClient.from_container_url(sas_url)
+            container.get_account_information()
+            print(f"datalake exporter connected to Azure container ({token_var})")
+            containers.append(container)
+        except KeyError as e:
+            error_statement = (
+                f"{e}: datalake exporter could not find SAS_Token in environment\n"
+            )
+            print(error_statement, "\n", file=sys.stderr)
+        except Exception as e:
+            error_statement = f"""
+                {e}: datalake exporter had issue connecting to Azure container using SAS_Token in environment,
+                token likely malconfigured"""
+            print(error_statement, "\n", file=sys.stderr)
+    return len(containers) > 0, containers
 
 
 def build_blob_path(*parts):
@@ -173,8 +186,48 @@ def check_root(container):
     return base_prefix
 
 
+def read_parquet_output(file) -> pa.Table:
+    """
+    Read a parquet model output with pyarrow, keeping column types as written.
+
+    ActivitySim stores the table index (e.g. trip_id) as a column plus pandas
+    metadata. When the index name is also a regular column (e.g. persons), the
+    index is stored again as an unnamed __index_level_N__ column; drop that
+    duplicate. The pandas metadata is removed so every field is a plain column.
+    """
+    table = pq.read_table(file)
+    index_copies = [c for c in table.column_names if c.startswith("__index_level_")]
+    if index_copies:
+        table = table.drop(index_copies)
+    return table.replace_schema_metadata(None)
+
+
+def add_scenario_columns_arrow(table: pa.Table, scenario_ts, scenario_id, model=None):
+    """
+    Add scenario_ts, scenario_id (and model, if given) to a pyarrow Table read from a
+    parquet output, matching the columns added to csv outputs. Columns already in the
+    table are replaced.
+    """
+    n = table.num_rows
+    new_columns = {
+        "scenario_ts": pa.array(np.full(n, np.datetime64(scenario_ts, "ns"))),
+        "scenario_id": pa.array(np.full(n, scenario_id, dtype=np.int64)),
+    }
+    if model is not None:
+        # build as a one-value dictionary then cast, which is much faster than
+        # creating n python strings
+        new_columns["model"] = pa.DictionaryArray.from_arrays(
+            pa.array(np.zeros(n, dtype=np.int8)), pa.array([model])
+        ).cast(pa.string())
+    for col_name, values in new_columns.items():
+        if col_name in table.column_names:
+            table = table.drop([col_name])
+        table = table.append_column(col_name, values)
+    return table
+
+
 def export_table(
-    table: pd.DataFrame,
+    table,
     name: str,
     model: str = "",
     abm_release_version: str = "",
@@ -194,7 +247,10 @@ def export_table(
         lake_file_name = "/".join([base_blob_path, model, model_output_file])
 
     parquet_file = BytesIO()
-    table.to_parquet(parquet_file, engine="pyarrow")
+    if isinstance(table, pa.Table):
+        pq.write_table(table, parquet_file)
+    else:
+        table.to_parquet(parquet_file, engine="pyarrow")
 
     # change the stream position back to the beginning after writing
     parquet_file.seek(0)
@@ -236,11 +292,7 @@ def write_manifest(
     # print(f"Manifest written to {lake_file_name} with status: {manifest['status']}")
 
 
-def write_to_datalake(output_path, models, exclude, env):
-    cloud_bool, container = connect_to_Azure(env)
-    if not cloud_bool:
-        return
-
+def write_to_datalake(output_path, models, exclude, env, container):
     root_directory = check_root(container)
 
     # --- initialize manifest ---
@@ -336,17 +388,32 @@ def write_to_datalake(output_path, models, exclude, env):
             if prefix != "":
                 name = name.split(prefix)[1]
 
+            add_model_column = is_asim or model == "CVM" or model == "HTM"
+
+            # csv and parquet outputs get the scenario columns added here and are
+            # uploaded as parquet; any other file type is uploaded as-is
             if ext == ".csv":
                 table = pd.read_csv(file, low_memory=False)
 
                 table["scenario_ts"] = pd.to_datetime(now)
                 table["scenario_id"] = EMME_metadata["scenario_id"]
-                if is_asim or model == "CVM" or model == "HTM":
+                if add_model_column:
                     table["model"] = model
                 table.replace(
                     "", None, inplace=True
                 )  # replace empty strings with None - otherwise conversion error for boolean types
 
+                export_table(
+                    table, name, model, release_version, parent_dir_name, container
+                )
+            elif ext == ".parquet":
+                # read with pyarrow (not pandas) so column types are kept as written
+                table = add_scenario_columns_arrow(
+                    read_parquet_output(file),
+                    now,
+                    EMME_metadata["scenario_id"],
+                    model if add_model_column else None,
+                )
                 export_table(
                     table, name, model, release_version, parent_dir_name, container
                 )
@@ -465,4 +532,10 @@ models = [
 ]
 exclude = ["final_pipeline.h5", "final_pipeline"]
 # database = "abm_15_3_0"  # Will need to move release version outside, retain database for now to avoid refactor of blob paths in datalake
-write_to_datalake(output_path, models, exclude, env)
+
+cloud_bool, containers = connect_to_Azure(env)
+if not cloud_bool:
+    sys.exit(1)
+
+for container in containers:
+    write_to_datalake(output_path, models, exclude, env, container)

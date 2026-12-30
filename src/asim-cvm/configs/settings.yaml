@@ -72,6 +72,7 @@ input_table_list:
 
 output_tables:
  h5_store: False
+ file_type: parquet
  action: include
  prefix: final_
  sort: True
