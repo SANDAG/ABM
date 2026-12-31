@@ -356,6 +356,14 @@ class CreateScenarioGUI(tkinter.Frame):
             with open(property_file, 'w') as file:
                 file.write(filedata)
 
+        def update_sharrow_cache(self):
+            settings_file = os.path.join(self.scenariopath.get(), 'src', 'asim', 'configs', 'resident', 'settings.yaml')
+            with open(settings_file, 'r') as file :
+                filedata = file.read()
+            filedata = filedata.replace("sharrow_cache_dir: SHARROW_CACHE_PATH", "sharrow_cache_dir: " + os.path.join(self.releaseDir,self.version,'sharrow_cache'))
+            with open(settings_file, 'w') as file:
+                file.write(filedata)
+
         #execute DOS commands
         def executeBatch(self, type):
             self.popup.destroy()
@@ -374,6 +382,7 @@ class CreateScenarioGUI(tkinter.Frame):
                 self.update_property("network = NETWORK", "network = " + self.networkpath.get())
                 self.update_property("landuse = LANDUSE", "landuse = " + self.lupath.get())
                 self.update_property("release = RELEASE", "release = " + self.releaseDir+"\\"+self.version)
+                self.update_sharrow_cache()
             elif type=="study":
                 studyyears = self.studyyears.get().split(',')
                 exclude_file = self.studynetworkpath.get() + '\\exclude.txt'
